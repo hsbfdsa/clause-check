@@ -1,10 +1,10 @@
-package com.seungbeom.cluase_check;
+package com.seungbeom.clause_check;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest
-class CluaseCheckApplicationTests {
+class ClauseCheckApplicationTests {
 
 	@Test
 	void contextLoads() {

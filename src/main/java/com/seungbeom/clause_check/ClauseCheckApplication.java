@@ -1,13 +1,13 @@
-package com.seungbeom.cluase_check;
+package com.seungbeom.clause_check;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
-public class CluaseCheckApplication {
+public class ClauseCheckApplication {
 
 	public static void main(String[] args) {
-		SpringApplication.run(CluaseCheckApplication.class, args);
+		SpringApplication.run(ClauseCheckApplication.class, args);
 	}
 
 }
