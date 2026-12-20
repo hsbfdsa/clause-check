@@ -44,3 +44,56 @@
 - [ ] 동시 요청 시 `DataIntegrityViolationException`을 409로 변환, 재현 테스트
 - [ ] ApiError, GlobalExceptionHandler, MemberController, 입력 검증
 - [ ] 단위 테스트 3개: 가입 성공 / 중복 409 / 잘못된 입력 400
+
+
+# 2026-12-20 | 회원 가입 API, 예외 처리, 동시성 테스트
+
+## 한 것
+- `common/ApiError` (record), `common/GlobalExceptionHandler` (409, 400)
+- `member/MemberJoinRequest` (record + 검증), `member/MemberController` (`POST /api/members`)
+- 동시 가입 시 `DataIntegrityViolationException` → `DuplicateEmailException` → 409
+- Testcontainers로 테스트용 PostgreSQL 설정
+- `MemberApiTest`: 201 / 409 / 400
+- `MemberConcurrencyTest`: 같은 이메일 10명 동시 가입 → 성공 1, 중복 9, 그 밖 0
+
+## 막혔던 것과 원인
+| 증상 | 원인 | 해결 |
+|---|---|---|
+| record 필드에 빨간 줄 | 필드를 `{ }` 안에 씀 | record 필드는 괄호 `( )` 안에, 쉼표로 구분 |
+| 이메일 검사가 안 됨 | `@Valid`를 요청 상자에 붙임 | 규칙(`@Email`)은 상자에, 실행 스위치(`@Valid`)는 컨트롤러에 |
+| `memberService might not have been initialized` | 컨트롤러 생성자 없음 | `final` 필드는 생성자에서 반드시 값 넣기 |
+| 400 응답 모양이 다름 | `MethodArgumentNotValidException`을 안 잡음 | 핸들러에 메서드 추가 |
+| 테스트 컴파일 에러 | `.andExpect(status().isCreated();` 괄호 부족 | 바깥 `andExpect(`도 닫기 |
+| `class, interface, enum, or record expected` | try-catch 지우다 `}`가 하나 남음 | 중괄호는 항상 짝으로 지우기 |
+
+## 배운 것
+- **class / record / interface:** 설계도 / 고정된 값 상자 / 약속서. 엔티티는 class, 요청·응답은 record
+- **`@Valid` 검사는 컨트롤러 입구에서 실패** → 서비스와 DB까지 가지 않음
+- **엔티티를 응답으로 그대로 내보내지 않기:** 필요한 값만 (지금은 id)
+- **`MediaType.APPLICATION_JSON`:** 본문 형식을 알려 줌. 빠지면 415
+- **Testcontainers + `@ServiceConnection`:** 테스트마다 깨끗한 PostgreSQL, Flyway가 빈 DB에 V1 적용
+- **`@BeforeEach` + `deleteAll()`:** 테스트끼리 데이터가 섞이지 않게. 테스트 순서는 보장되지 않음
+- **일부러 테스트를 틀리게 바꿔서 실패하는지 확인하기:** 항상 통과하는 테스트는 아무것도 안 지킴
+- **경쟁 상태(race condition):** "읽고 → 판단하고 → 쓰는" 사이에 다른 스레드가 끼어드는 문제. `existsByEmail → save`, `int++` 둘 다 같은 구조
+- **`AtomicInteger`:** 읽기·더하기·저장을 끼어들 수 없게 한 번에
+- **`ExecutorService` / `CountDownLatch`:** 스레드 풀, 동시 출발 신호와 완료 대기
+- **트랜잭션:** 전부 하거나 전부 안 하거나. 커밋 전 변경은 다른 트랜잭션에 안 보임. 스레드 하나에 묶임
+- **동시성 테스트에 `@Transactional`을 붙이지 않는 이유:** 다른 스레드와 트랜잭션이 공유되지 않아 결과가 꼬이고, 다른 스레드가 커밋한 데이터는 롤백되지 않음
+
+## 동시성 실험 결과
+| | try-catch 없음 | try-catch 있음 |
+|---|---|---|
+| `existsByEmail`에 걸린 요청 | 0명 (10명 모두 통과) | 상황에 따라 다름 |
+| DB에 저장된 회원 | 1명 (UNIQUE가 막음) | 1명 |
+| 사용자 응답 | 9명이 500 | 9명 모두 409 |
+| 테스트 | 실패 (`duplicate` expected 9, was 0) | 통과 |
+
+→ 동시에 오면 애플리케이션의 중복 검사는 한 명도 못 막았다. 데이터는 DB 제약이 지키고, 응답은 그 예외를 변환해서 맞춘다.
+
+## 면접용 한 줄
+> 중복 가입 검사를 애플리케이션에서 먼저 하고, 동시 요청은 DB 유니크 제약으로 막은 뒤 그 예외를 409로 변환했습니다. 10개 스레드로 동시에 가입하는 테스트를 만들어, 변환이 없으면 9건이 500으로 실패하고 변환 후에는 모두 409로 처리되는 것을 확인했습니다.
+
+## 다음에 할 것
+- [ ] AWS 예산 알림 설정
+- [ ] EC2에 배포해서 외부에서 `/actuator/health` 확인
+- [ ] 불리해 보이는 약관 조항 10개 모으기
