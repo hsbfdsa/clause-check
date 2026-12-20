@@ -1,5 +1,6 @@
 package com.seungbeom.clause_check.member;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
@@ -18,6 +19,10 @@ public class MemberService {
             throw new DuplicateEmailException("이미 가입된 이메일입니다.");
         }
         Member member = new Member(email, name);
-        return memberRepository.save(member);
+        try {
+            return memberRepository.save(member);
+        } catch (DataIntegrityViolationException e) {
+            throw new DuplicateEmailException("이미 가입된 이메일입니다.");
+        }
     }
 }
