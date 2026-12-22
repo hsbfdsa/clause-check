@@ -97,3 +97,50 @@
 - [ ] AWS 예산 알림 설정
 - [ ] EC2에 배포해서 외부에서 `/actuator/health` 확인
 - [ ] 불리해 보이는 약관 조항 10개 모으기
+
+# 2026-12-22 | compose에 앱 추가, EC2 첫 배포
+
+## 한 것
+- `compose.yaml`에 `app` 서비스 추가 (Dockerfile로 빌드, `depends_on: service_healthy`)
+- DB에 `healthcheck` 추가, DB 포트(`5432:5432`) 외부 공개 제거
+- 앱의 DB 주소를 환경 변수 `SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/...`로 덮어씀
+- 로컬에서 `docker compose up -d --build` → `/actuator/health` UP
+- EC2 (Ubuntu 24.04, t3.small, 시드니) 생성, SSH 접속, Docker 설치, 스왑 2GB
+- 서버에서 clone → `.env` 작성 (`chmod 600`) → `docker compose up -d --build`
+- 외부 브라우저에서 `http://<퍼블릭IP>:8080/actuator/health` UP 확인
+
+## 막혔던 것과 원인
+| 증상 | 원인 | 해결 |
+|---|---|---|
+| `Bind for 0.0.0.0:8080 failed: port is already allocated` | 다른 프로젝트(틸다 과제) 컨테이너가 8080을 잡고 있음 | `docker ps`, `lsof -i :8080`으로 찾아서 `docker rm -f` |
+| 앱이 `8080/tcp`로만 보이고 밖에서 접속 안 됨 | 포트 충돌로 호스트 포트 연결이 안 됨 | 위와 같음 |
+| `zsh: parse error near '\n'` | 예시의 `<퍼블릭IP>`를 꺾쇠까지 입력 | 꺾쇠 빼고 IP만 |
+| 서울 리전 사용 불가 | 무료 플랜 계정이 시드니 리전에 묶여 있음 | 시드니에 배포. 실서비스라면 서울 |
+| `ssh ... port 22: Operation timed out` | 보안 그룹 SSH 규칙 소스가 IPv6(`::/0`)라 IPv4 접속이 막힘 | 규칙 삭제 후 IPv4 "내 IP"로 새로 추가 |
+
+## 배운 것
+- **컨테이너 안의 `localhost`는 그 컨테이너 자신.** 다른 컨테이너는 compose 서비스 이름(`db`)으로 찾는다. compose가 내부 네트워크와 이름 해석을 만들어 줌
+- **`ports: "호스트:컨테이너"`는 내 맥(서버) ↔ 컨테이너 문.** 컨테이너끼리 통신할 때는 필요 없음
+- **밖에서 들어올 필요가 없는 포트는 열지 않는다.** DB 포트를 열어 두면 보안 그룹 실수 하나로 인터넷에 노출됨. 확인할 때는 `docker compose exec db psql ...`
+- **`healthcheck` + `depends_on: condition: service_healthy`:** DB가 "켜짐"이 아니라 "접속 가능"이 된 뒤에 앱을 띄움. 안 그러면 Flyway가 먼저 접속하다 실패
+- **같은 호스트 포트는 한 번에 한 프로그램만.** 누가 쓰는지: `docker ps`, `lsof -i :포트`
+- **SSH:** 내 터미널에서 원격 서버에 접속하는 암호화된 연결 (22번 포트)
+- **키 페어(.pem):** 비밀번호 대신 쓰는 서버 열쇠. 개인 키는 나만 가짐, 다시 받을 수 없음, `chmod 400`, 절대 공유 금지
+- **호스트 키 확인(`yes/no`):** 처음 보는 서버의 신분증을 저장할지 묻는 것. 나중에 바뀌었다는 경고는 서버 교체나 중간자 공격 신호
+- **`timeout` vs `refused`:** timeout은 요청이 중간(보안 그룹, 방화벽)에서 막힘, refused는 서버까지 갔는데 그 포트에 받는 프로그램이 없음
+- **IPv4 / IPv6:** 점 4개(`112.156.129.113`) / 콜론(`::/0`). 규칙도 접속하는 주소 종류에 맞춰야 함
+- **포트 80 / 443 / 8080:** http 기본 / https 기본 / Spring 기본(오늘은 확인용, 나중에 Nginx가 80·443으로 받아서 넘김)
+- **Docker vs Compose:** Docker는 컨테이너 하나를 돌리는 엔진, Compose는 여러 컨테이너를 `compose.yaml` 한 파일로 같이 관리하는 플러그인. 버전도 따로
+- **이미지 vs 컨테이너:** 붕어빵 틀(읽기 전용 실행 패키지) vs 실제 붕어빵(실행 중인 것)
+- **스왑:** 메모리가 부족할 때 디스크 일부를 보조 메모리로. 2GB 서버에서 Gradle 빌드할 때 멈춤 방지
+- **`.env`는 Git에 없으니 서버에서 직접 만든다.** 서버 비밀번호는 로컬과 다르게, `chmod 600`
+- **AWS 리전은 콘솔이 마지막에 쓴 곳을 기억함.** 뭔가 만들기 전에 오른쪽 위 리전부터 확인
+
+## 면접용 한 줄
+> 앱과 DB를 Docker Compose로 묶어 EC2에 배포했습니다. DB 포트는 외부에 열지 않고 컨테이너 내부 네트워크로만 연결했고, healthcheck로 DB가 준비된 뒤에 앱이 뜨게 했습니다. 배포 중 SSH가 timeout 나는 문제는 보안 그룹 규칙이 IPv6로 만들어져 IPv4 접속이 막힌 것이 원인이었고, timeout은 인증이 아니라 네트워크 단계 문제라는 점에서 원인을 좁혔습니다.
+
+## 다음에 할 것
+- [ ] 인스턴스 중지 (안 쓸 때)
+- [ ] 2주차: 로그인 (세션), 내 기록만 보기 (인가)
+- [ ] 불리해 보이는 약관 조항 10개 모으기
+- [ ] 매일 코딩 테스트 1문제
