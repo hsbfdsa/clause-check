@@ -112,4 +112,16 @@ class MemberApiTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("이메일 또는 비밀번호가 올바르지 않습니다."));
     }
+
+    @Test
+    void 비밀번호가_8자보다_짧으면_400() throws Exception {
+        mockMvc.perform(post("/api/members")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"nobody@test.com", "name":"홍길동", "password":"short12"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("비밀번호는 8자 이상 64자 이하여야 합니다."));
+
+    }
 }
