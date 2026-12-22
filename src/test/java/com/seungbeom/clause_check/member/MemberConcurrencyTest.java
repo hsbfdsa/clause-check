@@ -42,7 +42,7 @@ public class MemberConcurrencyTest {
             executor.submit(() -> {
                 try {
                     start.await();
-                    memberService.join("Race@test.com", "홍길동");
+                    memberService.join("Race@test.com", "홍길동", "password123");
                     success.incrementAndGet();
                 } catch (DuplicateEmailException e) {
                     duplicate.incrementAndGet();

@@ -1,6 +1,7 @@
 package com.seungbeom.clause_check.member;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
@@ -8,17 +9,20 @@ import org.springframework.stereotype.Service;
 public class MemberService {
 
     private final MemberRepository memberRepository;
+    private final PasswordEncoder passwordEncoder;
 
-    public MemberService(MemberRepository memberRepository) {
+    public MemberService(MemberRepository memberRepository, PasswordEncoder passwordEncoder) {
         this.memberRepository = memberRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Transactional
-    public Member join(String email, String name) {
+    public Member join(String email, String name, String rawPassword) {
         if (memberRepository.existsByEmail(email)) {
             throw new DuplicateEmailException("이미 가입된 이메일입니다.");
         }
-        Member member = new Member(email, name);
+        String hash = passwordEncoder.encode(rawPassword);
+        Member member = new Member(email, name, hash);
         try {
             return memberRepository.save(member);
         } catch (DataIntegrityViolationException e) {

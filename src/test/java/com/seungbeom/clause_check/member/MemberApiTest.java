@@ -31,7 +31,7 @@ class MemberApiTest {
         mockMvc.perform(post("/api/members")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"email":"a@test.com","name":"홍길동"}
+                                {"email":"a@test.com","name":"홍길동","password":"password123"}
                                 """))
                 .andExpect(status().isCreated());
     }
@@ -41,14 +41,14 @@ class MemberApiTest {
         mockMvc.perform(post("/api/members")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"email":"a@test.com","name":"홍길동"}
+                                {"email":"a@test.com","name":"홍길동", "password":"password123"}
                                 """))
                 .andExpect(status().isCreated());
 
         mockMvc.perform(post("/api/members")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                            {"email":"a@test.com","name":"홍길동"}
+                            {"email":"a@test.com","name":"홍길동", "password":"password123"}
                             """))
                 .andExpect(status().isConflict());
     }
@@ -58,7 +58,7 @@ class MemberApiTest {
         mockMvc.perform(post("/api/members")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"email":"not-email","name":"홍길동"}
+                                {"email":"not-email","name":"홍길동", "password":"password123"}
                                 """))
                 .andExpect(status().isBadRequest());
     }

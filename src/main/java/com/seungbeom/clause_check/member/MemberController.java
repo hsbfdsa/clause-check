@@ -16,7 +16,7 @@ public class MemberController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Long join(@Valid @RequestBody MemberJoinRequest request) {
-        Member member = memberService.join(request.email(), request.name());
+        Member member = memberService.join(request.email(), request.name(), request.password());
         return member.getId();
     }
 }
