@@ -7,7 +7,6 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class MemberService {
-
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
 
@@ -28,5 +27,15 @@ public class MemberService {
         } catch (DataIntegrityViolationException e) {
             throw new DuplicateEmailException("이미 가입된 이메일입니다.");
         }
+    }
+
+    @Transactional(readOnly = true)
+    public Long login(String email, String rawPassword) {
+        Member member = memberRepository.findByEmail(email)
+                .orElseThrow(() -> new InvalidLoginException("이메일 또는 비밀번호가 올바르지 않습니다."));
+        if (!passwordEncoder.matches(rawPassword, member.getPasswordHash())) {
+            throw new InvalidLoginException("이메일 또는 비밀번호가 올바르지 않습니다.");
+        }
+        return member.getId();
     }
 }
