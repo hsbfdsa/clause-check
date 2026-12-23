@@ -27,4 +27,17 @@ public class MemberController {
         session.setAttribute(SessionConst.MEMBER_ID, memberId);
     }
 
+    @GetMapping("/me")
+    public MemberResponse me(HttpSession session) {
+        Long memberId = (Long) session.getAttribute(SessionConst.MEMBER_ID);
+        if (memberId == null) {
+            throw new LoginRequiredException("로그인이 필요합니다.");
+        }
+        return memberService.findMe(memberId);
+    }
+
+    @PostMapping("/logout")
+    public void logout(HttpSession session) {
+        session.invalidate();
+    }
 }

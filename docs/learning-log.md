@@ -144,3 +144,56 @@
 - [ ] 2주차: 로그인 (세션), 내 기록만 보기 (인가)
 - [ ] 불리해 보이는 약관 조항 10개 모으기
 - [ ] 매일 코딩 테스트 1문제
+
+2026-12-23 | 로그인 마무리, /me·로그아웃, 기술 블로그 시작
+한 것
+회원 기능 정리: 회원가입(BCrypt) → 로그인(세션) → /me → 로그아웃
+MemberResponse (응답 DTO) 추가: Member를 그대로 내보내지 않음
+LoginRequiredException 추가: "로그인 안 한 상태"를 "로그인 실패"와 구분
+MemberService.findMe(memberId) 추가, login을 @Transactional(readOnly = true)로 변경
+MemberController에 GET /api/members/me, POST /api/members/logout 추가
+velog 첫 글: "중복 확인을 했는데도 회원가입에서 500이 났다" (시리즈: clause-check 개발기)
+남은 것 (다음 시작점)
+[ ] GlobalExceptionHandler에 LoginRequiredException → 401 추가
+[ ] 테스트: 로그인 후 /me 200, 로그인 없이 /me 401, 로그아웃 후 /me 401
+[ ] 그다음: 인가 (내 기록만 보기)
+[ ] EC2 안 쓸 때 중지
+막혔던 것과 원인
+증상	원인	해결
+if (memberId = null) 컴파일 에러	=는 대입, ==가 비교. if 안에는 boolean이 와야 함	==로 수정
+짧은 비밀번호 400 테스트 실패	JSON에 name이 빠져서 에러가 두 개 남	틀린 값은 하나만 두고 나머지는 정상 값
+velog "제목을 입력해주세요"	제목 칸이 본문과 따로 있음. 본문 # 제목은 제목으로 안 침	위쪽 제목 칸에 입력, 본문 # 줄 삭제
+배운 것
+회원가입
+비밀번호는 해시만 저장. 해시는 되돌릴 수 없음. DB가 털려도 원문은 안 나감
+BCrypt는 salt를 섞어서 같은 비밀번호도 매번 다른 해시. 그래서 비교는 encode() 후 비교가 아니라 matches(원문, 해시)
+spring-security-crypto만 넣은 이유: 전체 security 스타터는 모든 API에 로그인을 자동으로 걸어 버림. 지금 필요한 건 암호화뿐
+PasswordEncoder 인터페이스로 받기: 알고리즘을 바꿔도 서비스 코드는 그대로
+Flyway에 NOT NULL 컬럼 추가: 기존 행 때문에 실패하므로 DEFAULT ''로 채운 뒤 바로 DROP DEFAULT
+비밀번호 최대 64자: BCrypt는 72바이트까지만 읽고, 아주 긴 입력은 계산 시간도 늘림
+중복 가입 2단 방어: existsByEmail로 평소 걸러내고, 동시 요청은 DB 유니크 제약 예외를 409로 변환
+로그인과 세션
+HTTP는 요청끼리 서로 모름. 그래서 서버가 세션 보관함에 memberId를 넣고, 브라우저는 JSESSIONID 쿠키(번호표)를 들고 다님
+실패 메시지는 하나로. 이메일 없음/비밀번호 틀림을 구분하면 가입 여부가 드러남 (계정 열거)
+세션에는 id만. 객체를 넣으면 메모리를 더 쓰고, 회원 정보가 바뀌어도 세션 속 정보는 옛날 그대로
+세션 키는 SessionConst 상수로. 문자열 오타를 컴파일 에러로 바꿈
+로그인 요청에는 길이 검사를 안 둠. 규칙을 알려 주면 공격자에게 힌트
+/me와 로그아웃
+응답 DTO 분리: Member를 반환하면 passwordHash까지 JSON으로 나감
+findMe가 매번 DB 조회: 이름이 바뀌어도 최신 값. 세션엔 번호가 있는데 회원이 없으면(탈퇴) 401
+session.invalidate(): 세션을 통째로 폐기. 같은 쿠키로 와도 빈 세션
+예외를 의미별로 나눔: InvalidLoginException(시도했는데 틀림) vs LoginRequiredException(로그인 안 함). 둘 다 401이지만 로그와 프론트 처리에서 구분 가능
+HTTP 코드는 GlobalExceptionHandler 한 곳에서. 서비스는 HTTP를 몰라도 됨
+심화: 파라미터로 HttpSession을 받으면 로그인 안 한 요청에도 빈 세션이 생김 → @SessionAttribute(required = false)로 바꿀 수 있음
+그 밖에
+RuntimeException 상속 이유: throws를 줄줄이 안 붙여도 되고 @Transactional이 자동 롤백
+Optional: "없을 수 있음"을 타입으로 강제. orElseThrow로 처리를 빠뜨릴 수 없음
+readOnly = true: 변경 감지를 건너뛰어 가볍고 실수로 바꾼 값이 저장되지 않음
+400 테스트는 틀린 값 하나만: 여러 개가 틀리면 어떤 검증이 동작했는지 알 수 없음
+블로그
+서론 2~4줄 + 본론(문제 → 원인 → 해결 → 확인) + 배운 것 + 남은 고민
+인사말·일반론은 빼고 틀렸던 것과 그때 반응을 솔직하게
+직접 겪은 것과 찾아본 것을 구분해서 쓰기
+면접용 한 줄
+
+비밀번호는 BCrypt로 해시해 저장했고 salt 때문에 비교는 matches()로 합니다. 로그인 실패 메시지는 계정 열거를 막으려고 하나로 통일했고, 세션에는 회원 id만 넣어 매번 DB에서 최신 정보를 읽습니다. 응답에 비밀번호 해시가 나가지 않도록 응답 DTO를 따로 뒀고, 중복 가입은 사전 조회와 DB 유니크 제약 두 단계로 막아 동시 요청도 409로 응답하게 했습니다.

@@ -38,4 +38,11 @@ public class MemberService {
         }
         return member.getId();
     }
+
+    @Transactional(readOnly = true)
+    public MemberResponse findMe(Long memberId) {
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new LoginRequiredException("로그인이 필요합니다."));
+        return MemberResponse.from(member);
+    }
 }
